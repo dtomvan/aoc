@@ -89,6 +89,7 @@
               clippy
               rust-analyzer
               pkg-config
+              gleam
 
               (ghc.withPackages (hpkgs: [ ]))
               haskell-language-server
