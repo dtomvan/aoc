@@ -1,4 +1,5 @@
 import argv
+import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/io
@@ -27,6 +28,29 @@ fn fst3(tup: #(a, b, c)) -> a {
 //   let #(_, _, c) = tup
 //   c
 // }
+
+fn equal(a: a) -> fn(a) -> Bool {
+  fn(b) { a == b }
+}
+
+fn linear_search(list: List(a), f: fn(a) -> Bool) -> Result(Int, Nil) {
+  linear_search_rec(list, 0, f)
+}
+
+fn linear_search_rec(
+  list: List(a),
+  idx: Int,
+  f: fn(a) -> Bool,
+) -> Result(Int, Nil) {
+  case list {
+    [] -> Error(Nil)
+    [x, ..rest] ->
+      case f(x) {
+        True -> Ok(idx)
+        False -> linear_search_rec(rest, idx + 1, f)
+      }
+  }
+}
 
 fn readfile(from: String) {
   let assert Ok(contents) = simplifile.read(from)
@@ -61,31 +85,22 @@ pub fn day1(input: String) -> #(Int, Int) {
   |> fn(x) { #(day1_threefirst(list.reverse(x)), day1_threefirst(x)) }
 }
 
-const day2_color_count = 6
+const day2_colors = ["r", "o", "y", "g", "b", "v"]
 
 fn day2_process(input: String) -> List(Int) {
   input
   |> string.trim()
   |> string.split("")
   |> list.map(fn(el) {
-    case el {
-      "r" -> 0
-      "o" -> 1
-      "y" -> 2
-      "g" -> 3
-      "b" -> 4
-      "v" -> 5
-      _ -> {
-        panic as "invalid input"
-      }
-    }
+    let assert Ok(x) = linear_search(day2_colors, equal(el)) as "invalid input"
+    x
   })
 }
 
 fn day2_dist(cur: Int, insn: Int) -> Int {
   case cur < insn {
     True -> insn - cur
-    False -> { day2_color_count - cur } + insn
+    False -> { list.length(day2_colors) - cur } + insn
   }
 }
 
@@ -147,17 +162,23 @@ fn grid_find(grid: List(List(a)), f: fn(a) -> Bool) -> List(#(Int, Int)) {
   |> list.flatten()
 }
 
-fn at(l: List(a), i: Int) -> Result(a, Nil) {
+// @external(erlang, "lists", "nth")
+fn nth(i: Int, l: List(a)) -> a {
   case l, i {
-    [], _ -> Error(Nil)
-    [x, ..], 0 -> Ok(x)
-    [_, ..rest], n -> at(rest, n - 1)
+    [], _ -> panic as "index out of bounds"
+    [x, ..], 0 -> x
+    [_, ..rest], n -> nth(n - 1, rest)
   }
 }
 
+fn at(i: Int, l: List(a)) -> Result(a, Nil) {
+  use <- bool.guard(i < 0 || list.length(l) <= i, Error(Nil))
+  Ok(nth(i, l))
+}
+
 fn at2(l: List(List(a)), i: Int, j: Int) -> Result(a, Nil) {
-  use row <- result.try(at(l, i))
-  at(row, j)
+  use row <- result.try(at(i, l))
+  at(j, row)
 }
 
 pub fn day3(input: String) -> #(Int, Int) {
@@ -191,8 +212,9 @@ pub fn main() {
       print(day1(readfile("inputs/day-1.txt")))
     }
     ["2"] -> {
-      print(day2_1(readfile("inputs/day-2.txt")))
-      print(day2_2(readfile("inputs/day-2.txt")))
+      let input = readfile("inputs/day-2.txt")
+      print(day2_1(input))
+      print(day2_2(input))
     }
     ["3"] -> {
       print(day3(readfile("inputs/day-3.txt")))
