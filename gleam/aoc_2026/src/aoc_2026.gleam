@@ -4,13 +4,20 @@ import gleam/dict
 import gleam/int
 import gleam/io
 import gleam/list
+import gleam/option
 import gleam/pair
+import gleam/regexp
 import gleam/result
+import gleam/set
 import gleam/string
 import simplifile
 
 fn print(a: a) {
   string.inspect(a) |> io.println
+}
+
+fn sum(a: List(Int)) -> Int {
+  list.fold(a, 0, int.add)
 }
 
 fn fst3(tup: #(a, b, c)) -> a {
@@ -61,10 +68,10 @@ fn parse_assert_int(x: String) -> Int {
   n
 }
 
-fn parse_integers(input: String) -> List(Int) {
-  fold_map_lines(input, [], list.prepend, parse_assert_int)
-  |> list.reverse()
-}
+// fn parse_integers(input: String) -> List(Int) {
+//   fold_map_lines(input, [], list.prepend, parse_assert_int)
+//   |> list.reverse
+// }
 
 fn make_histogram(input: List(a)) -> dict.Dict(a, Int) {
   list.fold(input, dict.new(), fn(hist, new) {
@@ -89,9 +96,29 @@ fn make_histogram_lines(
 fn foldlines(input: String, acc: a, f: fn(a, String) -> a) -> a {
   case string.split_once(input, "\n") {
     Ok(#(line, rest)) -> foldlines(rest, f(acc, line), f)
-    Error(_) -> acc
+    Error(_) -> f(acc, input)
   }
 }
+
+fn foldwords(input: String, acc: a, f: fn(a, String) -> a) -> a {
+  case string.split_once(input, " ") {
+    Ok(#(line, rest)) -> foldwords(rest, f(acc, line), f)
+    Error(_) -> f(acc, input)
+  }
+}
+
+// fn foldstring(split: String) -> fn(String, a, fn(a, String) -> a) -> a {
+//   fn(input, acc, f) {
+//     echo input
+//     echo split
+//     echo string.contains(input, split)
+//     use <- bool.guard(!string.contains(input, split), f(acc, input))
+//     case string.split_once(input, split) {
+//       Ok(#(line, rest)) -> foldstring(split)(rest, f(acc, line), f)
+//       Error(_) -> acc
+//     }
+//   }
+// }
 
 fn day1_threefirst(histogram: List(Int)) -> Int {
   list.take(histogram, 3) |> list.reduce(int.multiply) |> result.unwrap(0)
@@ -113,7 +140,7 @@ fn fold_map_lines(
 pub fn day1(input: String) -> #(Int, Int) {
   let sorted_histogram =
     make_histogram_lines(input, parse_assert_int)
-    |> dict.to_list()
+    |> dict.to_list
     |> list.sort(by: fn(a, b) { int.compare(pair.second(a), pair.second(b)) })
     |> list.map(pair.first)
   #(
@@ -129,7 +156,7 @@ fn day2_process(input: String) -> List(Int) {
     let assert Ok(x) = linear_search(day2_colors, equal(el)) as "invalid input"
     [x, ..acc]
   })
-  |> list.reverse()
+  |> list.reverse
 }
 
 fn day2_dist(cur: Int, insn: Int) -> Int {
@@ -146,7 +173,7 @@ pub fn day2_1(input: String) -> Int {
     let dist = day2_dist(cur, insn)
     #(total + dist, insn)
   })
-  |> pair.first()
+  |> pair.first
 }
 
 fn day2_rec(histogram: dict.Dict(Int, Int), cur: Int, total: Int) -> Int {
@@ -170,7 +197,7 @@ fn day2_rec(histogram: dict.Dict(Int, Int), cur: Int, total: Int) -> Int {
 
 pub fn day2_2(input: String) -> Int {
   day2_process(input)
-  |> make_histogram()
+  |> make_histogram
   |> day2_rec(0, 0)
 }
 
@@ -180,7 +207,7 @@ fn parse_grid(input: String) -> #(List(List(String)), Int, Int) {
       let items = string.to_graphemes(line)
       [items, ..acc]
     })
-    |> list.reverse()
+    |> list.reverse
   let assert [fst, ..] = grid as "invalid input"
   #(grid, list.length(grid), list.length(fst))
 }
@@ -197,7 +224,7 @@ fn grid_find(grid: List(List(a)), f: fn(a) -> Bool) -> List(#(Int, Int)) {
       ..acc
     ]
   })
-  |> list.flatten()
+  |> list.flatten
 }
 
 @external(erlang, "lists", "nth")
@@ -222,7 +249,7 @@ fn at2(l: List(List(a)), i: Int, j: Int) -> Result(a, Nil) {
 pub fn day3(input: String) -> #(Int, Int) {
   let #(grid, _r, _c) = parse_grid(input)
   // reverse the list so we can guarantee that the combination pairs are ordered
-  let indices = grid_find(grid, fn(x) { x == "#" }) |> list.reverse()
+  let indices = grid_find(grid, fn(x) { x == "#" }) |> list.reverse
   let #(p1, p2) =
     list.combination_pairs(indices)
     |> list.fold(#(0, 0), fn(acc, pair) {
@@ -265,12 +292,59 @@ fn foldchars(s: String, acc: a, folder: fn(a, String) -> a) -> a {
   }
 }
 
-fn countchars(s: String, pred: fn(String) -> Bool) -> Int {
-  case string.pop_grapheme(s) {
-    Ok(#(head, rest)) -> bool2int(pred(head)) + countchars(rest, pred)
-    _ -> 0
+// fn countchars(s: String, pred: fn(String) -> Bool) -> Int {
+//   case string.pop_grapheme(s) {
+//     Ok(#(head, rest)) -> bool2int(pred(head)) + countchars(rest, pred)
+//     _ -> 0
+//   }
+// }
+
+fn day4_len_possible(line: String, len: Int) -> Bool {
+  let line_length = string.length(line)
+  let steps = line_length / len + { bool2int(line_length % len != 0) }
+  {
+    use acc, i <- int.range(0, steps, #(True, dict.new()))
+    let #(possible, config) = acc
+    use <- bool.guard(!possible, acc)
+    let slice = string.slice(line, i * len, len)
+
+    int.range(0, len, #(True, config), fn(acc, i) {
+      let #(possible, config) = acc
+      use <- bool.guard(!possible, acc)
+      let c = string.slice(slice, i, 1)
+      use <- bool.guard(c == "" || c == "?", acc)
+      use <- bool.guard(!dict.has_key(config, i), #(
+        True,
+        dict.insert(config, i, c),
+      ))
+      let assert Ok(entry) = dict.get(config, i) as "unreachable"
+      #(entry == c, config)
+    })
   }
+  |> pair.first
 }
+
+fn day4_cost(line: String) -> Int {
+  let len = string.length(line)
+  int.range(1, len + 1, len, fn(acc, len) {
+    use <- bool.guard(len > acc, acc)
+    case day4_len_possible(line, len) {
+      True -> len
+      False -> acc
+    }
+  })
+}
+
+pub fn day4(input: String) -> #(Int, Int) {
+  #(
+    {
+      use acc, line <- foldlines(input, 0)
+      acc + day4_cost(line)
+    },
+    { string.replace(input, "\n", "") |> day4_cost },
+  )
+}
+
 pub fn main() {
   case argv.load().arguments {
     ["1"] -> {
@@ -283,6 +357,9 @@ pub fn main() {
     }
     ["3"] -> {
       print(day3(readfile("inputs/day-3.txt")))
+    }
+    ["4"] -> {
+      print(day4(readfile("inputs/day-4.txt")))
     }
     _ -> io.println("Usage: aoc_2026 <DAY>")
   }
