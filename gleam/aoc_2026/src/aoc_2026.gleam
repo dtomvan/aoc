@@ -345,6 +345,121 @@ pub fn day4(input: String) -> #(Int, Int) {
   )
 }
 
+fn day5_if_regexp_matches(
+  re: regexp.Regexp,
+  btn: String,
+  f: fn(String) -> Result(a, Nil),
+) -> Result(a, Nil) {
+  case regexp.scan(re, btn) {
+    [m, ..] ->
+      case m.submatches {
+        [option.Some(a), ..] -> f(a)
+        _ -> Error(Nil)
+      }
+    _ -> Error(Nil)
+  }
+}
+
+fn day5_if_regexp_matches2(
+  re: regexp.Regexp,
+  btn: String,
+  f: fn(String, String) -> Result(a, Nil),
+) -> Result(a, Nil) {
+  case regexp.scan(re, btn) {
+    [m, ..] ->
+      case m.submatches {
+        [option.Some(a), option.Some(b), ..] -> f(a, b)
+        _ -> Error(Nil)
+      }
+    _ -> Error(Nil)
+  }
+}
+
+fn day5_append(btn: String) -> Result(fn(Int) -> Int, Nil) {
+  let assert Ok(append_re) = regexp.from_string("^\\[(\\d+)\\]$")
+  use a <- day5_if_regexp_matches(append_re, btn)
+  let a = int.parse(a)
+  use a <- result.map(a)
+  fn(n) { n * 10 + a }
+}
+
+fn day5_replace(btn: String) -> Result(fn(Int) -> Int, Nil) {
+  let assert Ok(replace_re) = regexp.from_string("^\\[(\\d+)->(\\d+)\\]$")
+  use a, b <- day5_if_regexp_matches2(replace_re, btn)
+  Ok(fn(n) {
+    let assert Ok(res) =
+      int.to_string(n)
+      |> string.replace(a, b)
+      |> int.parse
+      as "invalid input"
+    res
+  })
+}
+
+fn day5_bksp(n: Int) -> Int {
+  n / 10
+}
+
+fn day5_oct(n: Int) -> Int {
+  let assert Ok(res) = int.to_base8(n) |> int.parse as "invalid input"
+  res
+}
+
+fn day5_multiply(btn: String) -> Result(fn(Int) -> Int, Nil) {
+  let assert Ok(append_re) = regexp.from_string("^\\[\\*(\\d+)\\]$")
+  use a <- day5_if_regexp_matches(append_re, btn)
+  let a = int.parse(a)
+  use a <- result.map(a)
+  fn(n) { n * a }
+}
+
+fn day5_divide(btn: String) -> Result(fn(Int) -> Int, Nil) {
+  let assert Ok(append_re) = regexp.from_string("^\\[/(\\d+)\\]$")
+  use a <- day5_if_regexp_matches(append_re, btn)
+  let a = int.parse(a)
+  use a <- result.map(a)
+  fn(n) { n / a }
+}
+
+fn day5_process(input: String) -> List(fn(Int) -> Int) {
+  foldwords(string.trim(input), [], fn(acc, btn) {
+    use <- bool.guard(btn == "[bksp]", [day5_bksp, ..acc])
+    use <- bool.guard(btn == "[oct]", [day5_oct, ..acc])
+    let res =
+      list.find_map(
+        [day5_append, day5_divide, day5_multiply, day5_replace],
+        fn(option) { option(btn) },
+      )
+    case res {
+      Ok(f) -> [f, ..acc]
+      _ -> {
+        panic as { "button " <> btn <> " was stupid" }
+      }
+    }
+  })
+}
+
+fn day5_rec(
+  acc: set.Set(Int),
+  cur: Int,
+  depth: Int,
+  buttons: List(fn(Int) -> Int),
+) -> set.Set(Int) {
+  use <- bool.guard({ depth < 0 && set.contains(acc, cur) } || depth == 0, acc)
+  use acc, btn <- list.fold(buttons, acc)
+  let new = btn(cur)
+  use <- bool.guard(new > 9999 && depth < 0, acc)
+  day5_rec(set.insert(acc, cur), new, depth - 1, buttons)
+}
+
+pub fn day5(input: String) -> List(Int) {
+  let buttons = day5_process(input)
+  use n <- list.map([4, -1])
+  day5_rec(set.new(), 0, n, buttons)
+  |> set.to_list
+  |> sum
+}
+
 pub fn main() {
   case argv.load().arguments {
     ["1"] -> {
@@ -360,6 +475,9 @@ pub fn main() {
     }
     ["4"] -> {
       print(day4(readfile("inputs/day-4.txt")))
+    }
+    ["5"] -> {
+      print(day5(readfile("inputs/day-5.txt")))
     }
     _ -> io.println("Usage: aoc_2026 <DAY>")
   }
