@@ -16,6 +16,11 @@ fn print(a: a) {
   string.inspect(a) |> io.println
 }
 
+fn fuckensplit(s: String, sp: String) -> #(String, String) {
+  let assert Ok(a) = string.split_once(s, sp) as "invalid input"
+  a
+}
+
 fn sum(a: List(Int)) -> Int {
   list.fold(a, 0, int.add)
 }
@@ -107,18 +112,14 @@ fn foldwords(input: String, acc: a, f: fn(a, String) -> a) -> a {
   }
 }
 
-// fn foldstring(split: String) -> fn(String, a, fn(a, String) -> a) -> a {
-//   fn(input, acc, f) {
-//     echo input
-//     echo split
-//     echo string.contains(input, split)
-//     use <- bool.guard(!string.contains(input, split), f(acc, input))
-//     case string.split_once(input, split) {
-//       Ok(#(line, rest)) -> foldstring(split)(rest, f(acc, line), f)
-//       Error(_) -> acc
-//     }
-//   }
-// }
+fn foldstring(split: String) -> fn(String, a, fn(a, String) -> a) -> a {
+  fn(input, acc, f) {
+    case string.split_once(input, split) {
+      Ok(#(line, rest)) -> foldstring(split)(rest, f(acc, line), f)
+      Error(_) -> f(acc, input)
+    }
+  }
+}
 
 fn day1_threefirst(histogram: List(Int)) -> Int {
   list.take(histogram, 3) |> list.reduce(int.multiply) |> result.unwrap(0)
@@ -460,6 +461,66 @@ pub fn day5(input: String) -> List(Int) {
   |> sum
 }
 
+fn day6_bidirec(graph: dict.Dict(Int, List(Int))) -> dict.Dict(Int, List(Int)) {
+  use acc, from, to <- dict.fold(graph, graph)
+  use acc, to <- list.fold(to, acc)
+  day6_merge(acc, to, [from])
+}
+
+fn day6_merge(
+  graph: dict.Dict(Int, List(Int)),
+  from: Int,
+  edges: List(Int),
+) -> dict.Dict(Int, List(Int)) {
+  case dict.get(graph, from) {
+    Ok(edges2) -> dict.insert(graph, from, list.append(edges, edges2))
+    _ -> dict.insert(graph, from, edges)
+  }
+}
+
+fn day6_process(input: String) -> dict.Dict(Int, List(Int)) {
+  string.trim(input)
+  |> foldlines(dict.new(), fn(acc, line) {
+    let #(from, edges) = fuckensplit(line, "-")
+    let assert Ok(from) = int.parse(from) as "invalid input"
+    let edges =
+      foldstring(",")(edges, [], fn(acc, x) {
+        let assert Ok(x) = int.parse(x) as "invalid input"
+        [x, ..acc]
+      })
+    day6_merge(acc, from, edges)
+  })
+  |> day6_bidirec
+}
+
+fn day6_middle(graph: dict.Dict(Int, List(Int))) -> Int {
+  case dict.size(graph) {
+    0 -> -1
+    1 -> {
+      let assert Ok(x) = dict.keys(graph) |> list.first()
+      x
+    }
+    _ -> {
+      dict.to_list(graph)
+      |> list.filter(fn(x) {
+        let n = pair.second(x) |> list.length
+        n < 4
+      })
+      |> list.fold(graph, fn(acc, x) {
+        let #(from, _) = x
+        dict.delete(acc, from)
+        |> dict.map_values(fn(_, v) { list.filter(v, fn(x) { x != from }) })
+      })
+      |> day6_middle
+    }
+  }
+}
+
+pub fn day6(input: String) -> Int {
+  let graph = day6_process(input)
+  day6_middle(graph)
+}
+
 fn parse_coords(coords: String, split: String) -> Result(#(Int, Int), Nil) {
   use #(x, y) <- result.try(string.split_once(coords, split))
   use x <- result.try(int.parse(x))
@@ -492,16 +553,13 @@ fn day7_process(input: String) -> Day7Dict {
       string.split_once(x, " is between ")
       |> result.map(fn(split) {
         let #(name, coords) = split
-        let assert Ok(#(a, b)) = string.split_once(coords, " and ")
-          as "invalid input"
+        let #(a, b) = fuckensplit(coords, " and ")
         dict.insert(acc, name, Day7Between(a, b))
       })
     use <- result.lazy_unwrap(between)
 
-    let assert Ok(#(name, rel)) = string.split_once(x, " is ")
-      as "invalid input"
-    let assert Ok(#(coords, from)) = string.split_once(rel, " from ")
-      as "invalid input"
+    let #(name, rel) = fuckensplit(x, " is ")
+    let #(coords, from) = fuckensplit(rel, " from ")
     let assert Ok(#(x, y)) = parse_coords(coords, ",")
     dict.insert(acc, name, Day7Rel(from, x, y))
   })
@@ -571,6 +629,9 @@ pub fn main() {
     }
     ["5"] -> {
       print(day5(readfile("inputs/day-5.txt")))
+    }
+    ["6"] -> {
+      print(day6(readfile("inputs/day-6.txt")))
     }
     ["7"] -> {
       print(day7(readfile("inputs/day-7.txt")))
