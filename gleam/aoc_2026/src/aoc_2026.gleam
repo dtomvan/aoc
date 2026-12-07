@@ -460,6 +460,99 @@ pub fn day5(input: String) -> List(Int) {
   |> sum
 }
 
+fn parse_coords(coords: String, split: String) -> Result(#(Int, Int), Nil) {
+  use #(x, y) <- result.try(string.split_once(coords, split))
+  use x <- result.try(int.parse(x))
+  use y <- result.try(int.parse(y))
+  Ok(#(x, y))
+}
+
+type Day7Insn {
+  Day7At(Int, Int)
+  Day7Rel(String, Int, Int)
+  Day7Between(String, String)
+}
+
+type Day7Dict =
+  dict.Dict(String, Day7Insn)
+
+fn day7_process(input: String) -> Day7Dict {
+  string.trim(input)
+  |> foldlines(dict.new(), fn(acc, x) {
+    let at =
+      string.split_once(x, " is at ")
+      |> result.map(fn(split) {
+        let #(name, coords) = split
+        let assert Ok(#(x, y)) = parse_coords(coords, ",")
+        dict.insert(acc, name, Day7At(x, y))
+      })
+    use <- result.lazy_unwrap(at)
+
+    let between =
+      string.split_once(x, " is between ")
+      |> result.map(fn(split) {
+        let #(name, coords) = split
+        let assert Ok(#(a, b)) = string.split_once(coords, " and ")
+          as "invalid input"
+        dict.insert(acc, name, Day7Between(a, b))
+      })
+    use <- result.lazy_unwrap(between)
+
+    let assert Ok(#(name, rel)) = string.split_once(x, " is ")
+      as "invalid input"
+    let assert Ok(#(coords, from)) = string.split_once(rel, " from ")
+      as "invalid input"
+    let assert Ok(#(x, y)) = parse_coords(coords, ",")
+    dict.insert(acc, name, Day7Rel(from, x, y))
+  })
+}
+
+fn day7_rec(
+  knowledge: Day7Dict,
+  coords: dict.Dict(String, #(Int, Int)),
+  want: String,
+) -> Result(#(Int, Int), Nil) {
+  use <- result.lazy_or(dict.get(coords, want))
+  let coords_new =
+    dict.fold(knowledge, coords, fn(coords, name, fact) {
+      case fact {
+        Day7At(x, y) -> dict.insert(coords, name, #(x, y))
+        Day7Rel(from, dx, dy) ->
+          case dict.get(coords, from), dict.get(coords, name) {
+            Ok(#(x, y)), _ -> dict.insert(coords, name, #(x + dx, y + dy))
+            _, Ok(#(x, y)) -> dict.insert(coords, from, #(x - dx, y - dy))
+            _, _ -> coords
+          }
+        Day7Between(a, b) ->
+          case
+            dict.get(coords, a),
+            dict.get(coords, b),
+            dict.get(coords, name)
+          {
+            Ok(#(xa, ya)), Ok(#(xb, yb)), _ ->
+              dict.insert(coords, name, #(
+                xa + { xb - xa } / 2,
+                ya + { yb - ya } / 2,
+              ))
+            Ok(#(xa, ya)), _, Ok(#(xc, yc)) ->
+              dict.insert(coords, b, #(xa + { xc - xa }, ya + { yc - ya }))
+            _, Ok(#(xb, yb)), Ok(#(xc, yc)) ->
+              dict.insert(coords, a, #(xb + { xc - xb }, yb + { yc - yb }))
+            _, _, _ -> coords
+          }
+      }
+    })
+  use <- bool.guard(coords == coords_new, dict.get(coords, want))
+  day7_rec(dict.drop(knowledge, dict.keys(coords_new)), coords_new, want)
+}
+
+pub fn day7(input: String) -> #(#(Int, Int), #(Int, Int)) {
+  let input = day7_process(input)
+  let assert Ok(p1) = day7_rec(input, dict.new(), "SHOVEL")
+  let p2 = day7_rec(input, dict.new(), "X") |> result.unwrap(#(-1, -1))
+  #(p1, p2)
+}
+
 pub fn main() {
   case argv.load().arguments {
     ["1"] -> {
@@ -478,6 +571,9 @@ pub fn main() {
     }
     ["5"] -> {
       print(day5(readfile("inputs/day-5.txt")))
+    }
+    ["7"] -> {
+      print(day7(readfile("inputs/day-7.txt")))
     }
     _ -> io.println("Usage: aoc_2026 <DAY>")
   }
